@@ -64,6 +64,9 @@ async def test_all_schemas_use_one_http_request(cls, mocker, monkeypatch):
     mocker.patch("app.ai.jev_analyzer.AsyncTypeSafeClient", side_effect=create_client)
     monkeypatch.setattr(AppConfig, "JEV_MODEL", "typesafe:jev-1.13.0")
     monkeypatch.setattr(AppConfig, "JEV_CONFIDENCE_THRESHOLD", 0.85)
+    if cls is NFPDecisionAnalyzer:
+        mocker.patch.object(cls, "rejection_reason", return_value=None)
+        mocker.patch.object(cls, "in_release_window", return_value=True)
     analyzer = cls()
     try:
         result = await analyzer.analyze_content("Test release")

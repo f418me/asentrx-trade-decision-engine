@@ -15,6 +15,14 @@ from app.models import AnalysisAbstention
 
 pytestmark = [pytest.mark.unit, pytest.mark.asyncio]
 
+@pytest.fixture(autouse=True)
+def isolate_nfp_release_guards(mocker):
+    # These tests cover the shared one-request transport. Real release identity,
+    # clock and deadline checks are covered in test_nfp.py and the NFP E2E suite.
+    mocker.patch.object(NFPDecisionAnalyzer, "rejection_reason", return_value=None)
+    mocker.patch.object(NFPDecisionAnalyzer, "in_release_window", return_value=True)
+
+
 CASES = [
     (
         FEDDecisionAnalyzer,

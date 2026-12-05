@@ -67,7 +67,7 @@ class PCEJudgments(BaseModel):
 
 class NFPJudgments(BaseModel):
     is_fresh_release: bool = Field(
-        description="Is this a newly published US BLS Employment Situation report, not a preview, calendar, commentary or recap?"
+        description="Is this a newly published US BLS Employment Situation report or official BLS API observations for the configured report_month, not a preview, calendar, commentary or recap? API observations are explicitly labeled and are not a full narrative release."
     )
     payrolls: Comparison = Field(
         description="Compare actual nonfarm payroll growth in thousands with expected_nonfarm_payrolls_k. Below/above require at least 30 thousand difference; otherwise in_line. Unknown if missing."

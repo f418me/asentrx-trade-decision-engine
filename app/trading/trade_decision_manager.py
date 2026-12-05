@@ -237,6 +237,9 @@ class TradeDecisionManager:
             )
 
         elif isinstance(result, NFPReportImpact):
+            if datetime.now(timezone.utc) >= result.expires_at:
+                self._outcome(result, content_id, "no_trade", "nfp_expired", "NFP release window expired.")
+                return
             trade_params = self._get_nfp_trade_params(result.impact_on_bitcoin, result.confidence)
             logfire_info(
                 "nfp_trade_signal_evaluated",
@@ -318,7 +321,7 @@ class TradeDecisionManager:
                     amount=order_to_execute["amount"],
                     leverage=order_to_execute["leverage"],
                     limit_offset_percentage=order_to_execute["limit_offset_percentage"],
-                    **({"submit_before": result.expires_at} if isinstance(result, PCEReportImpact) else {})
+                    **({"submit_before": result.expires_at} if isinstance(result, (PCEReportImpact, NFPReportImpact)) else {})
                 )
                 if order_result:
                     order_executed_successfully = True

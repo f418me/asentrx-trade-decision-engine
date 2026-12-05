@@ -9,6 +9,9 @@ primary_region = 'lax'
 [build]
 
 [env]
+  # NFP 2026-12-04: baseline and [13:30, 13:35) UTC window are baked into
+  # app/nfp_expectations.json. NFP retains the FED thresholds, size and leverage.
+  # Run one engine machine/process: event deduplication is in memory.
   PCE_CONFIDENCE_THRESHOLD_HIGH = '0.95'
   PCE_CONFIDENCE_THRESHOLD_MED = '0.90'
   PCE_ORDER_AMOUNT_BUY_HIGH_CONF = '2.0'

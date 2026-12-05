@@ -1,4 +1,7 @@
 {
+  "report_month": "2026-08",
+  "release_at": "2026-09-04T12:30:00Z",
+  "window_seconds": 300,
   "expected_nonfarm_payrolls_k": 55,
   "expected_unemployment_rate": 4.2,
   "expected_average_hourly_earnings_mom": 0.2,

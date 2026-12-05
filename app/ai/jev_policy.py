@@ -150,7 +150,7 @@ def _decide(source, answers, baseline, details, threshold):
     # Numeric actual_* fields remain null: Jev compared values, it did not extract them.
     return cls(
         **({"expires_at": baseline.release_at + timedelta(seconds=baseline.window_seconds)}
-           if source == "pce" else {}),
+           if source in ("pce", "nfp") else {}),
         impact_on_bitcoin=impact,
         confidence=confidence,
         reasoning=reason,

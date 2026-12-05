@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import pytest
 from unittest.mock import MagicMock
 
@@ -61,6 +62,7 @@ def test_execute_trade_for_nfp_triggers_correct_trades(decision_manager, mock_tr
     mocker.patch.object(AppConfig, 'SLACK_NOTIFICATIONS_ENABLED', True)
 
     analysis_result = NFPReportImpact(
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
         impact_on_bitcoin=impact,
         confidence=confidence,
         reasoning="Test reasoning",
@@ -145,6 +147,7 @@ def test_slack_reports_order_status(decision_manager, mock_trader, mock_slack_no
 
 def test_execute_trade_does_nothing_for_neutral_nfp_impact(decision_manager, mock_trader):
     analysis_result = NFPReportImpact(
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
         impact_on_bitcoin="neutral",
         confidence=0.99,
         reasoning="Test neutral",
@@ -180,6 +183,7 @@ def test_execute_trade_does_nothing_for_low_confidence(decision_manager, mock_tr
 def test_execute_trade_does_nothing_for_low_confidence_nfp(decision_manager, mock_trader):
     low_confidence = AppConfig.CONFIDENCE_THRESHOLD_FED_MED - 0.01
     analysis_result = NFPReportImpact(
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
         impact_on_bitcoin="positive",
         confidence=low_confidence,
         reasoning="Test low confidence",

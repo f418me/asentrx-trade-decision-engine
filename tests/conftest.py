@@ -53,6 +53,7 @@ def test_app_client(mocker):
         # Populate app.state with our mocks
         app.state.fed_decision_analyzer = mock_fed_analyzer
         app.state.nfp_decision_analyzer = mock_nfp_analyzer
+        app.state.nfp_watchdog = None
         app.state.cpi_decision_analyzer = mock_cpi_analyzer
         app.state.social_media_analyzer = mock_social_analyzer
         app.state.trade_decision_manager = mock_trade_manager

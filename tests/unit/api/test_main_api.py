@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta, timezone
 import pytest
 from unittest.mock import MagicMock, AsyncMock
 from fastapi.testclient import TestClient
@@ -44,14 +45,16 @@ def test_web_monitor_notification_rejects_already_processed_url(mocker):
 
 def test_web_monitor_notification_rejects_already_processed_content_id(mocker):
     mocker.patch('app.main.FEDDecisionAnalyzer', autospec=True)
-    mocker.patch('app.main.NFPDecisionAnalyzer', autospec=True)
+    nfp = mocker.patch('app.main.NFPDecisionAnalyzer', autospec=True).return_value
+    nfp.rejection_reason.return_value = None
+    nfp.event_key = "bls-empsit-2026-11"
     mocker.patch('app.main.CPIDecisionAnalyzer', autospec=True)
     mocker.patch('app.main.TradeDecisionManager')
     mocker.patch('app.main.SlackNotifier')
     mocker.patch('app.main.Trader')
     mocker.patch('app.main.BitfinexTrader')
 
-    dedup_key = "bls-empsit-august-2026-released-2026-09-04"
+    dedup_key = "bls-empsit-2026-11"
     payload = {
         "uuid": "test-uuid-processed-nfp",
         "type": "web-monitor",
@@ -115,7 +118,10 @@ def test_web_monitor_notification_routes_bls_payload_to_nfp_analyzer(mocker):
     fed_analyzer.analyze_content = AsyncMock()
     nfp_analyzer = MagicMock()
     nfp_analyzer.aclose = AsyncMock()
+    nfp_analyzer.rejection_reason.return_value = None
+    nfp_analyzer.event_key = "bls-empsit-2026-11"
     nfp_analyzer.analyze_content = AsyncMock(return_value=NFPReportImpact(
+        expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
         impact_on_bitcoin="positive",
         confidence=0.91,
         reasoning="Softer labor report than expected.",
@@ -159,6 +165,8 @@ def test_web_monitor_notification_routes_bls_cpi_payload_to_cpi_analyzer(mocker)
     fed_analyzer.analyze_content = AsyncMock()
     nfp_analyzer = MagicMock()
     nfp_analyzer.aclose = AsyncMock()
+    nfp_analyzer.rejection_reason.return_value = None
+    nfp_analyzer.event_key = "bls-empsit-2026-11"
     nfp_analyzer.analyze_content = AsyncMock()
     cpi_analyzer = MagicMock()
     cpi_analyzer.aclose = AsyncMock()

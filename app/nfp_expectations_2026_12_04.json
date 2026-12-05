@@ -1,0 +1,12 @@
+{
+  "report_month": "2026-11",
+  "release_at": "2026-12-04T13:30:00Z",
+  "window_seconds": 300,
+  "expected_nonfarm_payrolls_k": 90,
+  "expected_unemployment_rate": 4.1,
+  "expected_average_hourly_earnings_mom": 0.3,
+  "expected_average_hourly_earnings_yoy": 3.0,
+  "expected_participation_rate": null,
+  "expected_average_weekly_hours": 34.4,
+  "notes": "Prepared 2026-12-03 for the November 2026 Employment Situation. Official schedule: https://www.bls.gov/schedule/2026/12_sched_list.htm . Consensus snapshot: https://finviz.com/calendar/economic?dateFrom=2026-12-03 (payrolls +90k, unemployment 4.1%, earnings +0.3% m/m and +3.0% y/y, weekly hours 34.4). Participation has no published consensus in this source and is deliberately unset. Numeric comparisons use payrolls, unemployment and earnings m/m only; y/y and hours are context. Release 08:30 EST / 13:30 UTC / 14:30 Europe/Zurich. No NFP analysis or order submission at or after 13:35 UTC. No guarantee that a soft/hot report produces the assumed Bitcoin reaction."
+}

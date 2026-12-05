@@ -6,6 +6,8 @@ import sys
 from urllib.parse import urlsplit
 from datetime import date
 from contextlib import asynccontextmanager
+from contextlib import suppress
+from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Request
 from typing import Set
 
@@ -27,8 +29,9 @@ from app.models import (
     FailedCPIAnalysis, IrrelevantCPIContent, CPIReportImpact,
     FailedPCEAnalysis,
     FailedSocialMediaAnalysis, IrrelevantSocialMediaContent,
-    AnyAnalysisResult, AnalysisAbstention
+    AnyAnalysisResult, AnalysisAbstention, NFPExpectation
 )
+from app.nfp_watchdog import NfpReleaseWatchdog
 from app.utils.logger_config import configure_logging, APP_LOGGER_NAME
 from app.utils.observability import logfire_error, logfire_info, logfire_warning, trade_outcome
 from app.config import AppConfig
@@ -55,8 +58,13 @@ def _get_web_monitor_dedup_key(payload: WebMonitorPayload) -> str:
 
 
 def _detect_web_monitor_source(payload: WebMonitorPayload) -> str:
+    if urlsplit(payload.url).hostname == "api.bls.gov":
+        return "nfp"
     if urlsplit(payload.url).hostname in ("www.bea.gov", "bea.gov"):
         return "pce"
+    if (urlsplit(payload.url).hostname in ("www.bls.gov", "bls.gov")
+            and "empsit" in urlsplit(payload.url).path.lower()):
+        return "nfp"
     if payload.source:
         return payload.source
     url_lower = payload.url.lower()
@@ -148,9 +156,23 @@ async def lifespan(app: FastAPI):
         app.state.trade_decision_manager = None
         logger.warning("Trader client not available. TradeDecisionManager will not be functional.")
 
+    app.state.nfp_watchdog = None
+    watchdog_task = None
+    try:
+        baseline = NFPExpectation.model_validate_json(Path(NFP_EXPECTATIONS_FILE_PATH).read_text())
+        app.state.nfp_watchdog = NfpReleaseWatchdog(baseline.report_month, baseline.release_at, baseline.window_seconds)
+        watchdog_task = asyncio.create_task(app.state.nfp_watchdog.run(), name="nfp-release-watchdog")
+    except Exception:
+        logger.exception("Could not arm NFP release watchdog.")
+        logfire_error("monitor_watchdog_unavailable", source="nfp")
+
     try:
         yield
     finally:
+        if watchdog_task is not None:
+            watchdog_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await watchdog_task
         await asyncio.to_thread(app.state.slack_notifier.close)
         for name in ("fed_decision_analyzer", "nfp_decision_analyzer", "cpi_decision_analyzer", "pce_decision_analyzer", "social_media_analyzer"):
             analyzer = getattr(app.state, name, None)
@@ -204,9 +226,23 @@ async def handle_web_monitor_notification(request: Request, payload: WebMonitorP
                     source="pce", reason="Outside the configured PCE release window."
                 ), payload.uuid, payload.content_id or payload.url, notify_abstention=False)
 
+    if source_kind == "nfp":
+        analyzer = getattr(request.app.state, "nfp_decision_analyzer", None)
+        if analyzer is None:
+            raise HTTPException(status_code=503, detail="NFP Decision Analyzer is not available.")
+        reason = analyzer.rejection_reason(payload.content, payload.url)
+        if reason:
+            return await _process_analysis_result(request, AnalysisAbstention(
+                source="nfp", reason=reason
+            ), payload.uuid, payload.content_id or payload.url, notify_abstention=False)
+
+        watchdog = getattr(request.app.state, "nfp_watchdog", None)
+        if watchdog is not None:
+            watchdog.mark_received()
+
     # --- 1. Deduplication ---
     processed_ids: Set[str] = request.app.state.processed_content_ids
-    dedup_key = _get_web_monitor_dedup_key(payload)
+    dedup_key = analyzer.event_key if source_kind == "nfp" else _get_web_monitor_dedup_key(payload)
     if dedup_key in processed_ids:
         trade_outcome(content_id=dedup_key, uuid=payload.uuid, outcome="no_trade",
                       reason_code="duplicate", reason="Content already received; not reprocessed.",

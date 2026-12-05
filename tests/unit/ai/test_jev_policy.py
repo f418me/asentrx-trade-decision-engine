@@ -1,3 +1,5 @@
+from datetime import datetime, timezone
+from types import SimpleNamespace
 import pytest
 
 from app.ai.jev_policy import decide, baseline_change
@@ -174,7 +176,7 @@ def test_nfp_consensus_and_growth_scare(payrolls, unemployment, wages, scare, ex
         growth_scare=scare,
     )
     assert (
-        decide("nfp", answers, None, confidence(answers), 0.85).impact_on_bitcoin
+        decide("nfp", answers, SimpleNamespace(release_at=datetime(2026, 12, 4, 13, 30, tzinfo=timezone.utc), window_seconds=300), confidence(answers), 0.85).impact_on_bitcoin
         == expected
     )
 

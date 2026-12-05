@@ -107,9 +107,12 @@ class IrrelevantFEDContent(BaseModel):
 # --- NFP / Employment Situation Analysis Models ---
 class NFPExpectation(BaseModel):
     """Model for expected U.S. labor-market data, loaded from a file."""
+    report_month: str = Field(pattern=r"^\d{4}-(0[1-9]|1[0-2])$")
+    release_at: AwareDatetime
+    window_seconds: Literal[300] = 300
     expected_nonfarm_payrolls_k: int
-    expected_unemployment_rate: float
-    expected_average_hourly_earnings_mom: float
+    expected_unemployment_rate: float = Field(ge=0, le=100, allow_inf_nan=False)
+    expected_average_hourly_earnings_mom: float = Field(allow_inf_nan=False)
     expected_average_hourly_earnings_yoy: Optional[float] = None
     expected_participation_rate: Optional[float] = None
     expected_average_weekly_hours: Optional[float] = None
@@ -117,6 +120,7 @@ class NFPExpectation(BaseModel):
 
 class NFPReportImpact(BaseModel):
     """Output model for the Employment Situation / NFP analysis agent."""
+    expires_at: AwareDatetime
     impact_on_bitcoin: Literal["positive", "negative", "neutral"]
     confidence: float
     reasoning: str

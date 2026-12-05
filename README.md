@@ -6,6 +6,123 @@
 
 The aSentrX Trade Decision Engine receives monitor notifications, asks Jev typed questions in one API request, and applies local Python policies before the existing Bitfinex trade gates. All schemas, policies and tests live in this repository. There is no LLM fallback or dependency on an evaluation repository.
 
+## NFP deployment: December 4, 2026
+
+The prepared event is the **November 2026 Employment Situation**, due
+**December 4 at 08:30 EST / 13:30 UTC / 14:30 Europe/Zurich**.
+The engine image includes `app/nfp_expectations.json`; the dated snapshot is
+`app/nfp_expectations_2026_12_04.json`. The window has expired: deploying the fix
+does not replay this report. The monitor now needs a Logfire write token; the
+local deploy helper stages the available token without printing it.
+
+| Baseline | Value |
+| --- | --- |
+| Nonfarm payrolls | +90,000 |
+| Unemployment | 4.1% |
+| Average hourly earnings, month over month | +0.3% |
+| Earnings, year over year (context only) | +3.0% |
+| Weekly hours (context only) | 34.4 |
+
+Sources, checked December 3: [BLS release schedule](https://www.bls.gov/schedule/2026/12_sched_list.htm)
+and [Finviz consensus calendar](https://finviz.com/calendar/economic?dateFrom=2026-12-03).
+Participation is unset because that calendar publishes no consensus.
+The baseline is fixed in the image and is not refreshed automatically.
+
+The monitor starts at **14:27 Zurich**. Both monitor and engine accept this
+release only during **[14:30, 14:35) Zurich**. The engine checks the official BLS
+URL and report month before reserving the event. The primary source is a single
+BLS Public Data API query for seasonally adjusted payroll, unemployment and
+hourly earnings series. The engine checks current/previous observations and
+recomputes payroll and wage changes from the original response. Optional HTML
+mode retains its embargo/narrative checks. It checks time again after Jev; the
+trading layer checks expiry before and after quote retrieval. The deadline limits
+new submissions; it does **not** cancel an already submitted limit order or close
+an open position. A slow exchange response can arrive after the deadline.
+
+API, summary and full-release URLs and arbitrary payload IDs share one event key,
+`bls-empsit-2026-11`. Deduplication remains per-process memory: deploy before the
+window, run **one engine machine with one worker**, and avoid restarting it within
+the window. Analysis failures and abstentions consume the event; transport errors
+at the monitor are retried only while the window remains open.
+
+The existing live trading parameters are unchanged:
+
+| Confidence tier | Threshold | Order amount (long / short) | Leverage |
+| --- | --- | --- | --- |
+| High | 0.90 | +1.0 / -1.0 BTC | 60 |
+| Medium | 0.85 | +0.5 / -0.5 BTC | 30 |
+
+NFP uses the FED settings, `tBTCF0:USTF0`, a 1% limit-price offset, and
+`PROD_EXECUTION=True` from the checked-in Fly configuration. Fly secrets can
+override these values. No risk parameters were increased for this event.
+A soft payroll **and** soft monthly-wage surprise with unemployment at/above
+baseline yields long; the reverse yields short. Mixed, in-line, growth-scare,
+unknown or low-confidence outcomes do not trade.
+
+### Deploy the three prepared services
+
+From the parent `asentrx-dev` directory, deploy the engine, then the monitor,
+then the scheduler. `--ha=false` prevents Fly from creating an extra standby
+machine during these deployments; it does not remove existing extra machines.
+If the engine already has multiple machines, reduce it to one before the event.
+The monitor and scheduler are background workers without inbound HTTP services.
+Remote builds do not require a local Docker daemon.
+
+```bash
+cd asentrx-web-monitor
+poetry install --no-root
+poetry run python scripts/deploy_stack.py          # local preflight only
+poetry run python scripts/deploy_stack.py --deploy # stages Logfire; deploys all three
+```
+
+The helper reads only `LOGFIRE_TOKEN` from the shell, monitor `.env`, or engine
+`.env`, and imports it to the monitor via stdin with `--stage`. It then deploys
+the engine, monitor and scheduler with `--ha=false --remote-only`. It changes no
+risk parameters. Run `fly auth login` first if your session has expired.
+
+Existing secrets remain required: engine `TYPESAFE_API_KEY`, `BFX_API_KEY`,
+`BFX_API_SECRET`, `NOTIFY_AUTH_TOKEN`, `LOGFIRE_TOKEN`; monitor
+`TRADE_ENGINE_AUTH_TOKEN` matching the engine token, plus `LOGFIRE_TOKEN`;
+scheduler `FLY_API_TOKEN`. Fly secrets override event/source settings in
+`fly.toml`, so remove stale overrides before a future release. `.env` files are
+excluded from container builds. The configured dates remain December 4; update
+all three services together for another event.
+
+### Reachability and missing-report alarm
+
+On December 4, HTTP probes from running Fly machines in **lax and fra** found
+BLS HTML/text/PDF and the DOL PDF blocked with 403. The
+[BLS Public Data API](https://www.bls.gov/developers/api_signature_v2.htm) returned
+200 with all November series: payroll change -6k, unemployment 4.0%, derived
+monthly hourly-earnings change +0.2%. The real public response is retained in
+`tests/fixtures/bls_api_november_2026.json`. This proves reachability after release,
+not timely publication within the trading window. Missing, stale or partial
+observations never reach Jev. API evidence has no full release narrative; missing
+context can still lead Jev to abstain. Existing confidence and trading gates apply.
+
+`app/nfp_watchdog.py` runs independently of the monitors. A valid authenticated
+notification inside the window records `monitor_release_received` before
+analysis. If none arrives by release +300s it emits **ERROR
+`monitor_release_missing`** to Logfire, once per engine process/event. A neutral
+or abstaining analysis does not create a missing-report alarm. A process booted
+after expiry skips the historical alarm. Keep the engine running, with one worker,
+and avoid restarts during the event; receipt and deduplication state are in memory.
+Invalid watchdog configuration emits `monitor_watchdog_unavailable`.
+
+Monitor errors use service `asentrx-web-monitor` / environment `prod-monitor`;
+watchdog events use `asentrx-decision-engine` / `prod-engine`. Ready-to-copy
+Logfire alert queries live in the monitor repository at
+`ops/logfire/monitor_errors.sql` and `ops/logfire/nfp_release_missing.sql`.
+Create the two Custom query alerts once, check every minute, choose **the query
+starts having results**, and select an existing notification channel. A Fly
+deploy enables event export; it does not create Logfire alert rules or channels.
+See the monitor README for the full setup and a source-only Fly probe.
+
+Local validation is offline; no live Jev, exchange or notification calls are
+made. The API fixture was captured from Fly; the optional HTML fixtures remain
+synthetic. Image builds use Fly's remote builder; a local Docker daemon is not
+required.
+
 ## Jev Configuration and Policy
 
 Set `TYPESAFE_API_KEY`, `JEV_MODEL=typesafe:jev-1.13.0`, `JEV_CONFIDENCE_THRESHOLD=0.85` and `JEV_TIMEOUT_SECONDS=10` in `.env` or Fly secrets. The model is pinned to the version used in the live FOMC tests; evaluate future versions before changing it. The old `MODEL` and other model-provider keys are no longer used. Keep `PROD_EXECUTION=False` for initial evaluation.
@@ -56,7 +173,7 @@ dry runs. Refresh each relevant expectations JSON before its next release.
     -   **CPI Decision Agent:** Analyzes official BLS Consumer Price Index releases against the current inflation baseline, with core CPI weighted most heavily.
     -   **PCE Decision Agent:** Analyzes monthly BEA Personal Income and Outlays releases against a dated PCE baseline, with separate risk settings and strict event-window checks.
     -   **Social Media Agent:** Jev classifies the event, concrete new action, transmission and timing; local policy determines whether it is tradeable and its Bitcoin direction.
--   **Source-Based Routing:** Incoming notifications are routed by `type` (`web-monitor` or `truthsocial`) and optional macro `source` (`fed`, `nfp`, `cpi`, `pce`). Existing clients without `source` retain URL/content detection; BEA URLs route to PCE with release validation.
+-   **Source-Based Routing:** Incoming notifications are routed by `type` (`web-monitor` or `truthsocial`) and optional macro `source` (`fed`, `nfp`, `cpi`, `pce`). Existing clients without `source` retain URL/content detection; BEA URLs route to PCE, and BLS Employment Situation URLs route to NFP regardless of a conflicting source hint, with release validation.
 -   **Authenticated Notifications:** Monitor clients must send `Authorization: Bearer <NOTIFY_AUTH_TOKEN>` before any analysis or trade logic runs.
 -   **Configurable Trading Logic:** Centralized and distinct management of trade parameters (amounts, leverage, confidence thresholds) for both FED and Social Media events via environment variables.
 -   **Automated Trading:** Integrates with the Bitfinex API to execute `LIMIT` orders. Features a `PROD_EXECUTION` flag for safe "dry runs".
